@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>관리자 마스터 페이지</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 1000px; margin: 40px auto; padding: 0 20px; background-color: #f1f3f5; }
+        .header { display: flex; justify-content: space-between; align-items: center; background: #343a40; color: white; padding: 15px 25px; border-radius: 8px; margin-bottom: 30px; }
+        .header a { color: #ffc107; text-decoration: none; font-weight: bold; }
+        .summary-cards { display: flex; gap: 20px; margin-bottom: 30px; }
+        .card { flex: 1; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); text-align: center; }
+        .card h3 { margin: 0; color: #6c757d; font-size: 16px; }
+        .card p { margin: 10px 0 0 0; font-size: 28px; font-weight: bold; color: #212529; }
+
+        h2 { color: #495057; border-left: 5px solid #007bff; padding-left: 10px; margin-top: 40px; }
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 5px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        th, td { padding: 12px; border: 1px solid #dee2e6; text-align: center; }
+        th { background-color: #e9ecef; }
+
+        .btn { padding: 4px 8px; text-decoration: none; border-radius: 4px; font-size: 13px; font-weight: bold; display: inline-block; }
+        .btn-role { background-color: #17a2b8; color: white; border: none; cursor: pointer; }
+        .btn-delete { background-color: #dc3545; color: white; border: none; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>👑 시스템 관리자 총괄 페이지</h1>
+        <a href="/">📋 일반 메인 홈으로 이동</a>
+    </div>
+
+    <div class="summary-cards">
+        <div class="card">
+            <h3>총 가입 회원 수</h3>
+            <p>{{ userCount }}명</p>
+        </div>
+        <div class="card">
+            <h3>총 게시글 수</h3>
+            <p>{{ postCount }}개</p>
+        </div>
+    </div>
+
+    <h2>👤 전체 유저 권한 및 탈퇴 관리</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>유저 UID</th>
+                <th>아이디</th>
+                <th>현재 권한</th>
+                <th>권한 변경</th>
+                <th>계정 조치</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for user in users %}
+            <tr>
+                <td>{{ user[0] }}</td>
+                <td><strong>{{ user[1] }}</strong></td>
+                <td>
+                    <span style="color: {% if user[3]=='admin' %}#dc3545{% else %}#28a745{% endif %}; font-weight:bold;">{{ user[3] }}</span>
+                </td>
+                <td>
+                    {% if user[1] == 'admin' %}
+                        <span class="btn" style="background-color: #ced4da; color: #6c757d; cursor: not-allowed;" title="최고 관리자는 강등할 수 없습니다.">⚙️ 고정됨</span>
+                    {% else %}
+                        <a href="/admin/role/{{ user[0] }}/" class="btn btn-role" onclick="return confirm('권한을 변경하시겠습니까? 본인의 권한을 유저로 변경할 경우 즉시 관리자 페이지에서 튕겨 나갑니다.');">권한전환</a>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if user[1] != 'admin' %}
+                    <a href="/admin/delete/{{ user[0] }}/" class="btn btn-delete" onclick="return confirm('이 유저를 강제 탈퇴 처리하시겠습니까?');">강제탈퇴</a>
+                    {% else %}
+                    -
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h2>📋 전체 게시글 강제 삭제 조정</h2>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 10%;">포스트 ID</th>
+                <th style="width: 45%;">글 제목</th>
+                <th style="width: 15%;">작성자</th>
+                <th style="width: 15%;">작성일</th>
+                <th style="width: 15%;">운영관리</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for post in posts %}
+            <tr>
+                <td>{{ post[0] }}</td>
+                <td style="text-align: left; padding-left: 15px;">
+                    <a href="/detail/{{ post[0] }}/" target="_blank">{{ post[1] }}</a>
+                </td>
+                <td>{{ post[3] }}</td>
+                <td>{{ post[4] }}</td>
+                <td>
+                    <a href="/admin/post/delete/{{ post[0] }}/" class="btn btn-delete" onclick="return confirm('이 게시글을 삭제하시겠습니까?');">블라인드 삭제</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+</body>
+</html>

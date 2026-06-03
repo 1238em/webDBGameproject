@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>회원가입</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f1f3f5; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .reg-container { background: white; padding: 40px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 320px; }
+        h2 { text-align: center; margin-bottom: 24px; color: #343a40; }
+        .input-group { margin-bottom: 16px; }
+        .input-group label { display: block; margin-bottom: 6px; color: #495057; font-size: 14px; }
+        .input-group input { width: 100%; padding: 10px; border: 1px solid #ced4da; border-radius: 4px; box-sizing: border-box; }
+        .btn-submit { width: 100%; padding: 12px; background-color: #28a745; color: white; border: none; border-radius: 4px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        .msg { font-size: 14px; text-align: center; margin-bottom: 15px; }
+        .error { color: #dc3545; }
+        .success { color: #28a745; }
+        .footer-link { text-align: center; margin-top: 20px; font-size: 14px; }
+        .footer-link a { color: #007bff; text-decoration: none; }
+    </style>
+</head>
+<body>
+
+    <div class="reg-container">
+        <h2>📝 회원가입</h2>
+
+        {% if error %}
+            <div class="msg error">{{ error }}</div>
+        {% endif %}
+        {% if success %}
+            <div class="msg success">{{ success }}</div>
+        {% endif %}
+
+        <form action="/register/" method="post">
+            <div class="input-group">
+                <label for="username">아이디 생성</label>
+                <input type="text" id="username" name="username" required>
+            </div>
+            <div class="input-group">
+                <label for="password">비밀번호 생성</label>
+                <input type="password" id="password" name="password" required>
+            </div>
+            <button type="submit" class="btn-submit">회원등록</button>
+        </form>
+
+        <div class="footer-link">
+            이미 계정이 있으신가요? <a href="/login/">로그인하러 가기</a>
+        </div>
+    </div>
+
+</body>
+</html>

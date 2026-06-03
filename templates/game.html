@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>지뢰찾기</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin-top: 30px; background-color: #f8f9fa; user-select: none; }
+        .menu { margin-bottom: 20px; }
+        .menu a { margin: 0 10px; padding: 10px 20px; background-color: #e9ecef; border: 1px solid #ced4da; text-decoration: none; color: #495057; border-radius: 8px; font-weight: bold; }
+        .menu a.active { background-color: #007bff; color: white; border-color: #007bff; }
+        .status-panel { font-size: 22px; margin-bottom: 20px; font-weight: bold; color: #343a40; display: flex; justify-content: center; gap: 20px; }
+
+        /* 🎮 지뢰밭 전체 테이블 */
+        table { border-collapse: collapse; margin: 0 auto; box-shadow: 0 4px 15px rgba(0,0,0,0.1); background-color: #bdbdbd; padding: 5px; border: 3px solid #7b7b7b; }
+        td { width: 42px; height: 42px; padding: 0; }
+
+        /* 📦 아직 안 열린 기본 버튼 스타일 - 입체감 추가 */
+        .cell-btn {
+            width: 100%; height: 100%;
+            background-color: #c0c0c0;
+            font-size: 19px; font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            border-top: 3px solid #ffffff;
+            border-left: 3px solid #ffffff;
+            border-right: 3px solid #7b7b7b;
+            border-bottom: 3px solid #7b7b7b;
+            box-sizing: border-box;
+            cursor: pointer;
+        }
+
+        .cell-btn:hover:not(.opened) { background-color: #d2d2d2; }
+
+        /* 🔓 이미 열린 평평한 칸 스타일 */
+        .opened {
+            background-color: #e0e0e0 !important;
+            color: #212529;
+            cursor: default;
+            border: 1px solid #7b7b7b !important;
+        }
+
+        .flagged { color: #dc3545; }
+        .questioned { color: #495057; }
+        .mined { background-color: #ffcccc !important; color: #dc3545; }
+
+        /* 숫자별 색상 규격 */
+        .digit-1 { color: #0d6efd; }
+        .digit-2 { color: #198754; }
+        .digit-3 { color: #dc3545; }
+        .digit-4 { color: #000080; }
+    </style>
+</head>
+<body>
+
+    <h1>< 지뢰찾기 ></h1>
+
+    <div class="menu">
+        <a href="/minesweeper/?diff=easy" class="{% if current_diff == 'easy' %}active{% endif %}">초급 (8x8)</a>
+        <a href="/minesweeper/?diff=medium" class="{% if current_diff == 'medium' %}active{% endif %}">중급 (13x13)</a>
+        <a href="/minesweeper/?diff=hard" class="{% if current_diff == 'hard' %}active{% endif %}">고급 (20x20)</a>
+        <a href="/" style="background-color: #343a40; color: white;">📋 게시판 돌아가기</a>
+    </div>
+
+    <div class="status-panel">
+        <div>⏱️ 시간: <span id="timer">0</span>초</div>
+        <div>💣 남은 지뢰: <span id="mine-counter">0</span>개</div>
+    </div>
+
+    <table>
+        {% for r in range(size) %}
+        <tr>
+            {% for c in range(size) %}
+            <td>
+                <button class="cell-btn" id="cell-{{ r }}-{{ c }}"
+                        onclick="onCellClick(this, {{ r }}, {{ c }})"
+                        ondblclick="onCellDblClick({{ r }}, {{ c }})"
+                        oncontextmenu="onCellRightClick(this, {{ r }}, {{ c }}); return false;"></button>
+            </td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </table>
+
+    <div style="margin-top: 40px; width: 550px; margin-left: auto; margin-right: auto;">
+        <h3>🏆 지뢰찾기 명예의 전당 (Top 5)</h3>
+        <table style="width: 100%; font-size: 15px; background: white; text-align: center;" id="rank-table">
+            <thead>
+                <tr style="background-color: #007bff; color: white;">
+                    <th style="padding: 8px; width: 15%;">순위</th>
+                    <th style="width: 25%;">플레이어</th>
+                    <th style="width: 20%;">기록(초)</th>
+                    <th style="width: 25%;">한 줄 평</th>
+                    <th style="width: 15%;">관리</th>
+                </tr>
+            </thead>
+            <tbody id="rank-list">
+                </tbody>
+        </table>
+    </div>
+
+    <script>
+        let size = {{ size }};
+        let currentDiff = "{{ current_diff }}";
+        let totalSafeCells = {{ total_safe }};
+        let openedCount = 0;
+        let timerSeconds = 0;
+        let timerInterval = null;
+        let isGameActive = true;
+        let openedCells = new Set();
+        let cellValues = {};
+
+        // ⚙️ 지뢰 개수 동기화 세팅
+        const totalMinesSettings = {
+            'easy': 10,
+            'medium': 30,
+            'hard': 60
+        };
+
+        let remainingMines = totalMinesSettings[currentDiff] || 10;
+        document.getElementById('mine-counter').innerText = remainingMines;
+
+        function startTimer() {
+            if (timerInterval === null) {
+                timerInterval = setInterval(() => {
+                    timerSeconds++;
+                    document.getElementById('timer').innerText = timerSeconds;
+                }, 1000);
+            }
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+        }
+
+        function onCellClick(buttonElement, row, col) {
+            if (!isGameActive || openedCells.has(`${row}-${col}`) || buttonElement.classList.contains('flagged')) return;
+
+            startTimer();
+
+            fetch(`/minesweeper/click?row=${row}&col=${col}&diff=${currentDiff}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'gameover') {
+                        isGameActive = false;
+                        stopTimer();
+                        buttonElement.innerText = '💥';
+                        buttonElement.classList.add('mined', 'opened');
+                        revealAllMines(data.full_board);
+                        setTimeout(() => { alert(`펑! 지뢰를 밟았습니다. 게임 오버!`); }, 100);
+                    } else if (data.status === 'safe') {
+                        revealCell(row, col, data.cell);
+                    }
+                });
+        }
+
+        function revealCell(row, col, cellValue) {
+            if (!isGameActive || openedCells.has(`${row}-${col}`)) return;
+
+            let button = document.getElementById(`cell-${row}-${col}`);
+            if (!button || button.classList.contains('flagged')) return;
+
+            openedCells.add(`${row}-${col}`);
+            cellValues[`${row}-${col}`] = parseInt(cellValue);
+            openedCount++;
+
+            button.classList.add('opened');
+
+            if (cellValue === '0') {
+                button.innerText = '';
+            } else {
+                button.innerText = cellValue;
+                button.classList.add(`digit-${cellValue}`);
+            }
+
+            // 클리어 판정 시 세션 기반 기록 자동 저장
+            if (openedCount === totalSafeCells) {
+                isGameActive = false;
+                stopTimer();
+                document.getElementById('mine-counter').innerText = 0;
+                setTimeout(() => {
+                    alert(`🎉 축하합니다! 모든 지뢰를 피했습니다! (${timerSeconds}초)`);
+                    saveMyRecord();
+                }, 200);
+            }
+
+            if (cellValue === '0') {
+                openSurrounding(row, col);
+            }
+        }
+
+        function openSurrounding(row, col) {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    let nr = row + dr;
+                    let nc = col + dc;
+                    if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
+                        let neighborButton = document.getElementById(`cell-${nr}-${nc}`);
+                        if (neighborButton && !openedCells.has(`${nr}-${nc}`) && !neighborButton.classList.contains('flagged')) {
+                            fetch(`/minesweeper/click?row=${nr}&col=${nc}&diff=${currentDiff}`)
+                                .then(res => res.json())
+                                .then(resData => {
+                                    if (resData.status === 'safe') {
+                                        revealCell(nr, nc, resData.cell);
+                                    }
+                                });
+                        }
+                    }
+                }
+            }
+        }
+
+        function onCellDblClick(row, col) {
+            if (!isGameActive || !openedCells.has(`${row}-${col}`)) return;
+
+            let currentVal = cellValues[`${row}-${col}`];
+            if (!currentVal || currentVal === 0) return;
+
+            let flagCount = 0;
+            let targets = [];
+
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (dr === 0 && dc === 0) continue;
+                    let nr = row + dr;
+                    let nc = col + dc;
+                    if (nr >= 0 && nr < size && nc >= 0 && nc < size) {
+                        let btn = document.getElementById(`cell-${nr}-${nc}`);
+                        if (btn) {
+                            if (btn.classList.contains('flagged')) {
+                                flagCount++;
+                            } else if (!openedCells.has(`${nr}-${nc}`)) {
+                                targets.push({ r: nr, c: nc, element: btn });
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (flagCount === currentVal) {
+                targets.forEach(target => {
+                    onCellClick(target.element, target.r, target.c);
+                });
+            }
+        }
+
+        function onCellRightClick(buttonElement, row, col) {
+            if (!isGameActive || openedCells.has(`${row}-${col}`)) return;
+
+            if (buttonElement.classList.contains('flagged')) {
+                buttonElement.innerText = '❓';
+                buttonElement.classList.remove('flagged');
+                buttonElement.classList.add('questioned');
+                remainingMines++;
+                document.getElementById('mine-counter').innerText = remainingMines;
+            } else if (buttonElement.classList.contains('questioned')) {
+                buttonElement.innerText = '';
+                buttonElement.classList.remove('questioned');
+            } else {
+                buttonElement.innerText = '🚩';
+                buttonElement.classList.add('flagged');
+                remainingMines--;
+                document.getElementById('mine-counter').innerText = remainingMines;
+            }
+        }
+
+        function revealAllMines(fullBoard) {
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    if (fullBoard[r][c] === -1) {
+                        let mineButton = document.getElementById(`cell-${r}-${c}`);
+                        if (mineButton && !openedCells.has(`${r}-${c}`)) {
+                            if (!mineButton.classList.contains('flagged')) {
+                                mineButton.innerText = '💣';
+                                mineButton.classList.add('opened');
+                                mineButton.style.backgroundColor = '#eaeaea';
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 🔍 [Read] 랭킹 리스트 비동기 수신
+        function loadRankings() {
+            const currentSessionUser = "{{ session.get('username', '') }}";
+            const currentSessionRole = "{{ session.get('role', 'user') }}";
+
+            fetch(`/minesweeper/api/ranks?diff=${currentDiff}`)
+                .then(res => res.json())
+                .then(data => {
+                    let rankList = document.getElementById('rank-list');
+                    rankList.innerHTML = '';
+
+                    if (data.length === 0) {
+                        rankList.innerHTML = `<tr><td colspan="5" style="padding:15px; color:#868e96;">기록이 없습니다. 첫 주인공이 되어보세요!</td></tr>`;
+                        return;
+                    }
+
+                    data.forEach((row, index) => {
+                        let id = row[0];
+                        let username = row[1];
+                        let time_seconds = row[2];
+                        let comment = row[3];
+
+                        // [권한 검증] 로그인한 유저 본인의 기록이거나 관리자(admin)인 경우에만 아이콘 노출
+                        let actionButtons = '-';
+                        if (currentSessionUser === username || currentSessionRole === 'admin') {
+                            actionButtons = `
+                                <button onclick="editComment(${id})" style="padding:2px 5px; font-size:11px; background:#ffc107; border:none; cursor:pointer; border-radius:3px;">📝</button>
+                                <button onclick="deleteRecord(${id})" style="padding:2px 5px; font-size:11px; background:#dc3545; color:white; border:none; cursor:pointer; border-radius:3px;">❌</button>
+                            `;
+                        }
+
+                        // 💡 4. 필터링된 버튼(actionButtons)을 포함하여 행 추가
+                        rankList.innerHTML += `
+                            <tr style="border-bottom: 1px solid #dee2e6;">
+                                <td style="padding: 10px; font-weight: bold;">${index + 1}등</td>
+                                <td>${username}</td>
+                                <td>${time_seconds}초</td>
+                                <td id="comment-${id}">${comment}</td>
+                                <td>${actionButtons}</td>
+                            </tr>`;
+                    });
+                });
+        }
+
+        // ➕ [Create] 세션 기반 자동 저장 요청
+        function saveMyRecord() {
+            fetch('/minesweeper/api/score', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    difficulty: currentDiff,
+                    time_seconds: timerSeconds
+                })
+            })
+            .then(res => res.json())
+            .then(data => { loadRankings(); });
+        }
+
+        // 📝 [Update] 한 줄 평 수정 요청
+        function editComment(id) {
+            let currentText = document.getElementById(`comment-${id}`).innerText;
+            let newComment = prompt("변경할 한 줄 평을 입력하세요 (최대 30자):", currentText);
+            if (newComment === null) return;
+
+            if (newComment.length > 30) {
+                alert(`한 줄 평은 최대 30자까지만 입력할 수 있습니다. (현재 ${newComment.length}자)`);
+                return; // 함수를 즉시 종료하여 서버 전송을 막음
+            }
+
+            if (newComment.trim() === "") {
+                alert("내용을 입력해 주세요.");
+                return;
+            }
+
+            fetch('/minesweeper/api/score/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id, comment: newComment })
+            })
+            .then(res => {
+                if (res.status === 403) {
+                    alert("🚫 권한이 없습니다! 본인의 기록만 수정할 수 있습니다.");
+                    return;
+                }
+                return res.json();
+            })
+            .then(data => { if (data && data.status === 'success') loadRankings(); });
+        }
+
+        // ❌ [Delete] 기록 제거 요청
+        function deleteRecord(id) {
+            if (!confirm("정말로 이 기록을 삭제하시겠습니까?")) return;
+
+            fetch('/minesweeper/api/score/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: id })
+            })
+            .then(res => {
+                if (res.status === 403) {
+                    alert("🚫 권한이 없습니다! 본인의 기록만 삭제할 수 있습니다.");
+                    return;
+                }
+                return res.json();
+            })
+            .then(data => { if (data && data.status === 'success') loadRankings(); });
+        }
+
+        window.onload = function() { loadRankings(); };
+    </script>
+</body>
+</html>

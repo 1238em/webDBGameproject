@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>통합 웹 어플리케이션 홈</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; background-color: #f8f9fa; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+
+        /* 🟢 환영 메시지 스타일 */
+        .welcome-msg { font-size: 16px; color: #495057; margin-bottom: 10px; font-weight: bold; }
+        .welcome-msg span { color: #007bff; }
+
+        .nav-buttons { display: flex; align-items: center; }
+        .nav-buttons a { padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; margin-left: 10px; }
+        .btn-game { background-color: #28a745; color: white; }
+        .btn-logout { background-color: #dc3545; color: white; }
+
+        /* 🔵 어드민 전용 버튼 스타일 */
+        .btn-admin { background-color: #e2e3e5; color: #383d41; border: 1px solid #d6d8db; }
+        .btn-admin:hover { background-color: #d6d8db; }
+
+        .btn-create { background-color: #007bff; color: white; text-decoration: none; padding: 8px 15px; border-radius: 4px; font-weight: bold; }
+
+        /* 게시판 테이블 스타일 */
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        th, td { border: 1px solid #dee2e6; padding: 12px; text-align: center; }
+        th { background-color: #e9ecef; color: #495057; }
+        tr:hover { background-color: #f1f3f5; }
+        a { color: #007bff; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+
+        .search-box { margin: 20px 0; display: flex; gap: 10px; }
+        .search-box input[type="text"] { padding: 8px; width: 250px; border: 1px solid #ced4da; border-radius: 4px; }
+        .search-box input[type="submit"] { padding: 8px 15px; background-color: #6c757d; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="welcome-msg">
+        👋 안녕하세요, <span>{{ session['username'] }}</span>님 환영합니다!
+    </div>
+
+    <div class="header">
+        <h2>📋 자유 게시판 메인</h2>
+        <div class="nav-buttons">
+            {% if session.get('role') == 'admin' %}
+                <a href="/admin/" class="btn-admin">👑 관리자 페이지 가기</a>
+            {% endif %}
+            <a href="/minesweeper/" class="btn-game">지뢰찾기 플레이하러 가기</a>
+            <a href="/sudoku/" style="background-color: #007bff; color: white;">스도쿠 플레이하러 가기</a>
+            <a href="/logout/" class="btn-logout">로그아웃</a>
+        </div>
+    </div>
+
+    <p>전체 게시글 수: <strong>{{ count }}</strong>개</p>
+
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <a href="/create/" class="btn-create">✍️ 새 글 작성하기</a>
+
+        <form action="/" method="get" class="search-box">
+            <input type="text" name="keyword" value="{{ keyword }}" placeholder="제목 검색어를 입력하세요...">
+            <input type="submit" value="검색">
+        </form>
+    </div>
+
+    {% if keyword and searchResult %}
+    <div style="color: #dc3545; margin-top: 10px; font-weight: bold;">
+        {{ searchResult | safe }}
+    </div>
+    {% endif %}
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 10%;">번호</th>
+                <th style="width: 45%;">제목</th>
+                <th style="width: 15%;">작성자</th>
+                <th style="width: 18%;">작성일</th>
+                <th style="width: 12%;">조회수</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{ postList | safe }}
+        </tbody>
+    </table>
+
+</body>
+</html>

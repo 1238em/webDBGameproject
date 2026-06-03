@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>스도쿠</title>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; background-color: #f8f9fa; margin-top: 30px; padding-bottom: 50px; }
+        .container { max-width: 600px; margin: 0 auto; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h1 { color: #343a40; font-size: 26px; margin-bottom: 15px; }
+
+        /* 🕹️ 난이도 선택 버튼 킷 스타일 */
+        .level-btn-group { display: flex; justify-content: center; gap: 10px; margin-bottom: 15px; }
+        .btn-lvl { padding: 8px 16px; font-weight: bold; border-radius: 4px; border: none; cursor: pointer; background-color: #e9ecef; color: #495057; transition: 0.2s; }
+        .btn-lvl.active { background-color: #007bff; color: white; }
+
+        .status-panel { display: flex; justify-content: center; gap: 30px; font-weight: bold; color: #495057; margin-bottom: 15px; }
+
+        /* 🧩 스도쿠 메인 보드 격자 구조 */
+        #sudoku-board { border: 3px solid #343a40; border-collapse: collapse; margin: 15px auto; }
+        .cell { width: 45px; height: 45px; border: 1px solid #ced4da; text-align: center; font-size: 18px; font-weight: bold; }
+        .cell input { width: 100%; height: 100%; border: none; text-align: center; font-size: 18px; font-weight: bold; color: #495057; box-sizing: border-box; padding: 0; }
+        .cell input:focus { background-color: #e8f0fe; outline: none; }
+        .fixed { background-color: #e9ecef; color: #212529 !important; }
+
+        /* 3x3 구역 분할 경계선 테두리 */
+        .cell:nth-child(3), .cell:nth-child(6) { border-right: 3px solid #343a40; }
+        tr:nth-child(3) td, tr:nth-child(6) td { border-bottom: 3px solid #343a40; }
+
+        .btn-group { display: flex; justify-content: center; gap: 10px; margin-top: 15px; }
+        .btn { padding: 10px 20px; font-weight: bold; border-radius: 5px; cursor: pointer; border: none; font-size: 14px; text-decoration: none; display: inline-block; }
+        .btn-check { background-color: #28a745; color: white; }
+        .btn-reset { background-color: #6c757d; color: white; }
+        .btn-back { background-color: #343a40; color: white; }
+
+        /* 🏆 실시간 명예의 전당 보드 스타일 */
+        .ranking-title { margin-top: 40px; font-size: 20px; color: #212529; font-weight: bold; }
+        .ranking-table { width: 100%; border-collapse: collapse; margin-top: 15px; background: white; border-radius: 6px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .ranking-table th, .ranking-table td { border: 1px solid #dee2e6; padding: 10px; text-align: center; font-size: 14px; }
+        .ranking-table th { background-color: #f1f3f5; color: #495057; }
+        .btn-action { background: none; border: none; cursor: pointer; font-size: 14px; padding: 0 3px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>< 스도쿠 ></h1>
+
+    <div class="level-btn-group">
+        <button class="btn-lvl active" onclick="changeLevel('초급', 40)">초급</button>
+        <button class="btn-lvl" onclick="changeLevel('중급', 47)">중급</button>
+        <button class="btn-lvl" onclick="changeLevel('고급', 54)">고급</button>
+    </div>
+
+    <div class="status-panel">
+        <div>⏱️ 시간: <span id="timer">0</span>초</div>
+        <div>📊 난이도: <span id="current-lvl-text" style="color:#007bff;">초급</span></div>
+    </div>
+
+    <table id="sudoku-board">
+        <tbody id="board-body"></tbody>
+    </table>
+
+    <div class="btn-group">
+        <button class="btn btn-check" onclick="checkAnswer()">✔️ 정답 검사</button>
+        <button class="btn btn-reset" onclick="initSudoku()">🔄 판 초기화</button>
+        <a href="/" class="btn btn-back">📋 게시판 돌아가기</a>
+    </div>
+
+    <div class="ranking-title">🏆 스도쿠 명예의 전당 (Top 5)</div>
+    <table class="ranking-table">
+        <thead>
+            <tr>
+                <th style="width: 12%;">순위</th>
+                <th style="width: 20%;">플레이어</th>
+                <th style="width: 18%;">기록(초)</th>
+                <th style="width: 35%;">한 줄 평</th>
+                <th style="width: 15%;">관리</th>
+            </tr>
+        </thead>
+        <tbody id="ranking-body"></tbody>
+    </table>
+</div>
+
+<script>
+    let solution = [];
+    let board = [];
+    let currentLevel = '초급';
+    let blanksCount = 40;
+
+    let timerInterval = null;
+    let timeElapsed = 0;
+    let isGameOver = false;
+
+    // 현재 세션의 사용자 정보 바인딩
+    const currentSessionUser = "{{ session.get('username', '') }}";
+    const currentSessionRole = "{{ session.get('role', 'user') }}";
+
+    function startTimer() {
+        clearInterval(timerInterval);
+        timeElapsed = 0;
+        document.getElementById('timer').innerText = timeElapsed;
+        timerInterval = setInterval(() => {
+            if(!isGameOver) {
+                timeElapsed++;
+                document.getElementById('timer').innerText = timeElapsed;
+            }
+        }, 1000);
+    }
+
+    function changeLevel(levelName, blanks) {
+        if(confirm(`${levelName} 난이도로 새로운 퍼즐을 시작하겠습니까?`)) {
+            currentLevel = levelName;
+            blanksCount = blanks;
+            document.getElementById('current-lvl-text').innerText = levelName;
+
+            document.querySelectorAll('.btn-lvl').forEach(btn => {
+                btn.classList.remove('active');
+                if(btn.innerText === levelName) btn.classList.add('active');
+            });
+            initSudoku();
+        }
+    }
+
+    function generateSolution() {
+        // 1. 기준이 되는 완벽한 기본 스도쿠 판
+        let base = [
+            [5,3,4,6,7,8,9,1,2], [6,7,2,1,9,5,3,4,8], [1,9,8,3,4,2,5,6,7],
+            [8,5,9,7,6,1,4,2,3], [4,2,6,8,5,3,7,9,1], [7,1,3,9,2,4,8,5,6],
+            [9,6,1,5,3,7,2,8,4], [2,8,7,4,1,9,6,3,5], [3,4,5,2,8,6,1,7,9]
+        ];
+
+        // [숫자 치환] 1~9의 숫자를 무작위로 매칭하여 판을 완전히 재구성. 9! = 362,880의 경우의 수
+        for (let i = 0; i < 10; i++) {
+            let num1 = Math.floor(Math.random() * 9) + 1;
+            let num2 = Math.floor(Math.random() * 9) + 1;
+            if (num1 !== num2) {
+                for (let r = 0; r < 9; r++) {
+                    for (let c = 0; c < 9; c++) {
+                        if (base[r][c] === num1) base[r][c] = num2;
+                        else if (base[r][c] === num2) base[r][c] = num1;
+                    }
+                }
+            }
+        }
+
+        // 3x3 블록 그룹 안에서 행(Row)끼리 무작위로 섞기 (규칙이 깨지지 않는 스도쿠 변형 법칙)
+        // 362,880에 2x2x2=8을 또 곱함 = 2,903,040의 경우의 수
+        const shuffleRows = (grid, start, end) => {
+            for (let i = start; i <= end; i++) {
+                let target = Math.floor(Math.random() * (end - start + 1)) + start;
+                let temp = grid[i];
+                grid[i] = grid[target];
+                grid[target] = temp;
+            }
+        };
+        shuffleRows(base, 0, 2); // 1~3번째 줄 섞기
+        shuffleRows(base, 3, 5); // 4~6번째 줄 섞기
+        shuffleRows(base, 6, 8); // 7~9번째 줄 섞기
+
+        return base;
+    }
+
+    // 🕹️ 게임 초기화 함수
+    function initSudoku() {
+    // 초기화 버튼을 누를 때마다 약 290만 개의 독립된 정답 판 중 하나가 실시간 생성
+        solution = generateSolution();
+        board = [];
+        isGameOver = false;
+
+        for (let r = 0; r < 9; r++) {
+            board[r] = [...solution[r]];
+        }
+
+        // 81칸 중 빈칸을 뚫는 수학적 조합(Combination) 배치 확률 계산
+        // 초급(30칸) 기준 빈칸 위치 조합만 약 5해 1300경 가지(5.13 * 10^21)
+        let counts = 0;
+        while (counts < blanksCount) {
+            let r = Math.floor(Math.random() * 9);
+            let c = Math.floor(Math.random() * 9);
+            if (board[r][c] !== 0) {
+                board[r][c] = 0;
+                counts++;
+            }
+        }
+
+        renderBoard();
+        startTimer();
+        loadRankings();
+    }
+
+    function renderBoard() {
+        const tbody = document.getElementById('board-body');
+        tbody.innerHTML = '';
+
+        for (let r = 0; r < 9; r++) {
+            let tr = document.createElement('tr');
+            for (let c = 0; c < 9; c++) {
+                let td = document.createElement('td');
+                td.className = 'cell';
+
+                if (board[r][c] !== 0) {
+                    td.innerHTML = `<input type="text" value="${board[r][c]}" class="fixed" readonly>`;
+                } else {
+                    td.innerHTML = `<input type="text" id="cell-${r}-${c}" maxlength="1" oninput="this.value=this.value.replace(/[^1-9]/g,'')">`;
+                }
+                tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+        }
+    }
+
+    function checkAnswer() {
+        if(isGameOver) return;
+
+        let isComplete = true;
+        let isCorrect = true;
+
+        for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+                if (board[r][c] === 0) {
+                    let inputCell = document.getElementById(`cell-${r}-${c}`);
+                    let userVal = parseInt(inputCell.value);
+
+                    if (!userVal) {
+                        isComplete = false;
+                    } else if (userVal !== solution[r][c]) {
+                        isCorrect = false;
+                    }
+                }
+            }
+        }
+
+        if (!isComplete) {
+            alert("⚠️ 아직 비어 있는 칸이 존재합니다!");
+        } else if (!isCorrect) {
+            alert("❌ 정답 배열과 다릅니다. 다시 한 번 숫자를 조율해 보세요!");
+        } else {
+            isGameOver = true;
+            clearInterval(timerInterval);
+
+            let comment = prompt(`🎉 성공! ${timeElapsed}초 만에 스도쿠를 격파했습니다!\n명예의 전당에 남길 코멘트를 작성하세요. (최대 30자)`, "스도쿠 마스터!");
+            if (comment === null) comment = "스도쿠 마스터!";
+
+            fetch('/sudoku/api/scores', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ level: currentLevel, score: timeElapsed, comment: comment })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.status === 'success') {
+                    loadRankings();
+                }
+            });
+        }
+    }
+
+    function loadRankings() {
+        fetch(`/sudoku/api/scores/${currentLevel}`)
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('ranking-body');
+            tbody.innerHTML = '';
+
+            if(!data || data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="color:#868e96;">기록이 없습니다. 첫 주인공이 되어보세요!</td></tr>`;
+                return;
+            }
+
+            data.forEach((row, index) => {
+                let id = row[0];
+                let username = row[1];
+                let score = row[2];
+                let comment = row[3];
+
+                let actionButtons = '-';
+                if (currentSessionUser === username || currentSessionRole === 'admin') {
+                    actionButtons = `
+                        <button class="btn-action" onclick="editComment(${id})">📝</button>
+                        <button class="btn-action" onclick="deleteRecord(${id})">❌</button>
+                    `;
+                }
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${index + 1}위</strong></td>
+                        <td>${username}</td>
+                        <td><span style="color:#dc3545; font-weight:bold;">${score}초</span></td>
+                        <td id="comment-${id}" style="text-align:left; padding-left:15px;">${comment}</td>
+                        <td>${actionButtons}</td>
+                    </tr>
+                `;
+            });
+        });
+    }
+
+    function editComment(id) {
+        let currentText = document.getElementById(`comment-${id}`).innerText;
+        let newComment = prompt("변경할 한 줄 평을 입력하세요 (최대 30자):", currentText);
+        if (newComment === null) return;
+
+        if (newComment.length > 30) {
+            alert(`한 줄 평은 최대 30자까지만 입력할 수 있습니다. (현재 ${newComment.length}자)`);
+            return;
+        }
+
+        if (newComment.trim() === "") {
+            alert("내용을 입력해 주세요.");
+            return;
+        }
+
+        fetch('/sudoku/api/score/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: id, comment: newComment })
+        })
+        .then(res => res.json())
+        .then(data => { if (data.status === 'success') loadRankings(); });
+    }
+
+    function deleteRecord(id) {
+        if (!confirm("해당 랭킹 점수를 정말 삭제하시겠습니까?")) return;
+
+        fetch('/sudoku/api/score/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: id })
+        })
+        .then(res => res.json())
+        .then(data => { if (data.status === 'success') loadRankings(); });
+    }
+
+    window.onload = function() {
+        initSudoku();
+        loadRankings();
+    };
+</script>
+</body>
+</html>
